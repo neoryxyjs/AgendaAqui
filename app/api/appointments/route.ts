@@ -134,13 +134,14 @@ export async function POST(request: Request) {
         notes: body.notes || null,
       });
 
-      // Actualizar appointment con el ID del evento
+      // Actualizar appointment con el ID del evento (convertir undefined a null)
+      const eventId = calendarEventId || null;
       await prisma.appointment.update({
         where: { id: newAppointment.id },
-        data: { googleCalendarEventId: calendarEventId },
+        data: { googleCalendarEventId: eventId },
       });
 
-      newAppointment.googleCalendarEventId = calendarEventId;
+      newAppointment.googleCalendarEventId = eventId;
     } catch (error) {
       // Si falla la creación en Google Calendar, no fallar la cita
       console.error("Error creating Google Calendar event:", error);

@@ -79,7 +79,7 @@ export async function createCalendarEvent(
       requestBody: event,
     });
 
-    return response.data.id;
+    return response.data.id || null;
   } catch (error) {
     console.error('Error creating calendar event:', error);
     throw error;
