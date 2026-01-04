@@ -1,0 +1,223 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  plan      String   @default("basic") // basic, professional, enterprise
+  businessName String? // Nombre del negocio
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  appointments      Appointment[]
+  services          Service[]
+  businessHours     BusinessHours?
+  lunchBreak        LunchBreak?
+  googleCalendar    GoogleCalendarConfig?
+  whatsappConfig    WhatsAppConfig?
+  notificationSettings NotificationSettings?
+  widgetConfig      WidgetConfig?
+  
+  @@map("users")
+  @@index([email])
+}
+
+model Appointment {
+  id          String   @id @default(cuid())
+  clientName  String
+  clientPhone String
+  clientEmail String?
+  date        String   // YYYY-MM-DD format
+  time        String   // HH:MM format
+  duration    Int      @default(30) // Duración en minutos
+  status      String   @default("pending") // pending, confirmed, completed, cancelled
+  notes       String?
+  googleCalendarEventId String? // ID del evento en Google Calendar
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceId String?
+  service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  
+  @@unique([date, time, userId]) // Prevents double booking for same user
+  @@map("appointments")
+  @@index([userId, date])
+  @@index([date, time])
+  @@index([serviceId])
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  name        String   // Nombre del servicio
+  description String?  // Descripción opcional
+  duration    Int      // Duración en minutos (15, 30, 45, 60, etc.)
+  price       Float?   // Precio opcional
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+  
+  @@map("services")
+  @@index([userId])
+}
+
+model BusinessHours {
+  id        String   @id @default(cuid())
+  monday    String?  // Formato: "09:00-18:00" o null si cerrado
+  tuesday   String?
+  wednesday String?
+  thursday  String?
+  friday    String?
+  saturday  String?
+  sunday    String?
+  timezone  String   @default("America/Santiago")
+  bufferTime Int     @default(0) // Tiempo de buffer entre citas en minutos (0, 5, 10, 15, etc.)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  userId String @unique
+  user   User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("business_hours")
+}
+
+model LunchBreak {
+  id        String   @id @default(cuid())
+  startTime String   // Formato: "13:00"
+  endTime   String   // Formato: "14:00"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  userId String @unique
+  user   User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("lunch_breaks")
+}
+
+model GoogleCalendarConfig {
+  id              String   @id @default(cuid())
+  calendarId       String?  // ID del calendario de Google
+  accessToken     String?  // Token de acceso (encriptado)
+  refreshToken    String?  // Refresh token (encriptado)
+  googleEmail     String?  // Email de la cuenta de Google conectada
+  googleName      String?  // Nombre de la cuenta de Google conectada
+  isActive        Boolean  @default(false)
+  syncEnabled     Boolean  @default(true) // Sincronizar automáticamente
+  createdAt       DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  userId String @unique
+  user   User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("google_calendar_configs")
+}
+
+model WhatsAppConfig {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  phoneNumber     String   // Número de WhatsApp (con código de país, ej: +56912345678)
+  type            String   @default("business") // "business" o "normal"
+  provider        String?  // "twilio", "messagebird", "whatsapp_web", "360dialog", etc.
+  apiKey          String?  // API Key o Token del proveedor
+  apiSecret       String?  // API Secret (si aplica)
+  accountSid      String?  // Account SID (para Twilio)
+  webhookUrl      String?  // URL del webhook para recibir mensajes
+  webhookSecret   String?  // Secret para validar webhooks
+  businessId      String?  // Business ID (para WhatsApp Business API)
+  phoneNumberId   String?  // Phone Number ID (para WhatsApp Business API)
+  accessToken     String?  // Access Token (para WhatsApp Business API)
+  isActive        Boolean  @default(false)
+  autoReply       Boolean  @default(true) // Responder automáticamente
+  welcomeMessage  String?  // Mensaje de bienvenida personalizado
+  confirmationMessage String? // Mensaje de confirmación personalizado
+  reminderEnabled Boolean  @default(true) // Habilitar recordatorios
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("whatsapp_configs")
+}
+
+model WhatsAppConversation {
+  id              String   @id @default(cuid())
+  userId          String   // ID del negocio
+  phoneNumber     String   // Número del cliente
+  step            String   @default("welcome") // "welcome", "service_selected", "date_selected", "time_selected", "name_requested", "completed"
+  serviceId       String?  // ID del servicio seleccionado
+  selectedDate   String?  // Fecha seleccionada (YYYY-MM-DD)
+  selectedTime   String?  // Hora seleccionada (HH:MM)
+  clientName      String?  // Nombre del cliente
+  availableDates  Json?    // Fechas disponibles (para contexto)
+  availableSlots  Json?    // Horarios disponibles (para contexto)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@unique([userId, phoneNumber])
+  @@map("whatsapp_conversations")
+}
+
+model ClientNote {
+  id        String   @id @default(cuid())
+  userId    String   // ID del negocio
+  clientPhone String // Teléfono del cliente (identificador)
+  note      String   // Nota privada
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@map("client_notes")
+  @@index([userId, clientPhone])
+}
+
+model NotificationSettings {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  emailNotifications    Boolean  @default(true) // Notificaciones por email
+  ownerNewAppointment   Boolean  @default(true) // Notificar al dueño cuando se crea cita
+  ownerCancellation     Boolean  @default(true) // Notificar al dueño cuando se cancela
+  clientReminder        Boolean  @default(true) // Recordatorios a clientes
+  reminderDaysBefore    Int      @default(1) // Días antes de la cita para recordatorio
+  reminderHoursBefore   Int      @default(2) // Horas antes de la cita para recordatorio
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("notification_settings")
+}
+
+model WidgetConfig {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  primaryColor    String   @default("#667eea") // Color principal del widget
+  secondaryColor  String   @default("#764ba2") // Color secundario
+  borderRadius    String   @default("rounded-lg") // Bordes redondeados
+  fontFamily      String   @default("Inter") // Fuente
+  showLogo        Boolean  @default(false) // Mostrar logo
+  logoUrl         String?  // URL del logo
+  customCss       String?  // CSS personalizado adicional
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("widget_configs")
+}
+
